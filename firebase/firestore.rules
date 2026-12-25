@@ -1,0 +1,46 @@
+rules_version = '2';
+// ক্যাশ মেমো: প্রত্যেক ব্যবহারকারীর তথ্য শুধু তার নিজের।
+// ১) ADMIN_EMAIL_HERE@gmail.com লাইনে আপনার অ্যাডমিন ইমেইল বসান।
+// ২) অ্যাডমিন ব্যবহারকারীর অবস্থা (status) বদলাতে পারবে, কিন্তু দোকানের মেমো/পণ্য/বাকির তথ্য পড়তে পারবে না।
+// ৩) ব্যবহারকারী নিজের status বদলাতে পারবে না।
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null && request.auth.token.email != null;
+    }
+    function isAdmin() {
+      return signedIn() && request.auth.token.email in ['ADMIN_EMAIL_HERE@gmail.com'];
+    }
+
+    // প্রোফাইল ও অবস্থা: users/{uid}
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+
+      // প্রথম লগইনে নিজের প্রোফাইল শুধু "trial" অবস্থায় তৈরি করা যাবে
+      allow create: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.status == 'trial'
+        && request.resource.data.email == request.auth.token.email;
+
+      // ব্যবহারকারী শুধু lastSeen ও device বদলাতে পারবে; অ্যাডমিন সবই
+      allow update: if isAdmin()
+        || (signedIn() && request.auth.uid == uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastSeen', 'device']));
+
+      allow delete: if false;
+
+      // দোকানের নিজস্ব তথ্য: শুধু ওই ব্যবহারকারী (অ্যাডমিনও নয়)
+      match /data/{docId} {
+        allow read, write: if signedIn()
+          && request.auth.uid == uid
+          && get(/databases/$(database)/documents/users/$(uid)).data.status in ['trial', 'active', 'limited'];
+      }
+    }
+
+    // বাকি সব কিছু বন্ধ
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
