@@ -1,0 +1,6 @@
+{
+  "appId": "com.cashmemo.app",
+  "appName": "ক্যাশ মেমো",
+  "webDir": "www",
+  "server": { "androidScheme": "https" }
+}
